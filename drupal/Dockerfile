@@ -182,7 +182,9 @@ RUN apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testi
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/releases add \
     php85-pecl-xdebug \
-    php85-pecl-pcov
+    php85-pecl-pcov \
+    # Allows running Drupal tests against SQLite
+    php85-pdo_sqlite
 
 COPY local/files/etc/php /etc/php85
 
@@ -192,7 +194,9 @@ RUN apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testi
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
     --repository=https://dl-cdn.alpinelinux.org/alpine/edge/releases add \
     php84-pecl-xdebug \
-    php84-pecl-pcov
+    php84-pecl-pcov \
+    # Allows running Drupal tests against SQLite
+    php84-pdo_sqlite
 
 COPY local/files/etc/php /etc/php84
 

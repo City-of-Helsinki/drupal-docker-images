@@ -10,6 +10,7 @@ class PhpTest extends \Tests\Shared\PhpTestBase {
     return [
       ...parent::extensionNames(),
       ['pcov'],
+      ['pdo_sqlite'],
     ];
   }
 
