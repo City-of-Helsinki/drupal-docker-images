@@ -6,10 +6,6 @@ namespace Tests\Local;
 
 class EnvVariableTest extends \Tests\Shared\EnvVariableTest {
 
-  public function testSimpletestDbUrl() : void {
-    $this->assertNotEmpty(getenv('SIMPLETEST_DB'));
-  }
-
   public function testPhpInstallVersion() : void {
     $this->assertNotEmpty(getenv('PHP_INSTALL_VERSION'));
   }
@@ -21,6 +17,7 @@ class EnvVariableTest extends \Tests\Shared\EnvVariableTest {
       ['DRUPAL_DB_PASS', 'drupal'],
       ['DRUPAL_DB_HOST', 'db'],
       ['DRUPAL_DB_PORT', '3306'],
+      ['SIMPLETEST_DB', 'sqlite://localhost//dev/shm/simpletest.sqlite'],
       ['SIMPLETEST_BASE_URL', 'https://app'],
       ['DRUSH_ALLOW_XDEBUG', '1'],
       ['DEFAULT_USER', 'app'],
