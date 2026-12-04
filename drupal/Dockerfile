@@ -208,8 +208,7 @@ ENV DRUPAL_DB_NAME=drupal \
     DRUPAL_DB_PORT=3306
 
 # Tests run against SQLite in /dev/shm, which is much faster than MySQL and
-# lets ParaTest run them in parallel. Existing site tests use the site's
-# database (DRUPAL_DB_*).
+# lets ParaTest run them in parallel.
 ENV SIMPLETEST_DB="sqlite://localhost//dev/shm/simpletest.sqlite" \
  SIMPLETEST_BASE_URL=https://app \
  COMPOSER_HOME=/tmp/.composer \
