@@ -223,6 +223,10 @@ RUN apk add --no-cache \
   github-cli \
   gnupg
 
+# Compresses and extracts the build artifacts of CI jobs much faster than
+# BusyBox gzip.
+RUN apk add --no-cache zstd
+
 COPY local/files/ /
 RUN chmod +x /entrypoints/* \
     # Drush binary is needed in CI.

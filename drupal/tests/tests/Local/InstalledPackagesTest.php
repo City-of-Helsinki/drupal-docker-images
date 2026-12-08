@@ -10,6 +10,7 @@ class InstalledPackagesTest extends \Tests\Shared\InstalledPackagesTest {
     return [
       ['which gpg'],
       ['which gh'],
+      ['which zstd'],
     ];
   }
 
