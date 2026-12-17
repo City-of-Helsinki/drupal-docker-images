@@ -1,5 +1,9 @@
 PHONY :=
 
+# Limit the builds to one platform, for example PLATFORM=linux/arm64.
+PLATFORM ?=
+BAKE_FLAGS = $(if $(PLATFORM),--set '*.platform=$(PLATFORM)')
+
 PHONY += help
 help:
 	@echo -e "See README.md for usage"
@@ -11,7 +15,8 @@ PHONY += push-dev
 push-dev: push-php-dev push-php-web-dev
 
 PHONY += test
-test: test-php test-php-web
+test:
+	$(call run_tests,tests)
 
 ###########
 # php-dev #
@@ -121,10 +126,29 @@ push-php84-web: build-web-php84 test-php84-web
 	$(call build_image,web-php84)
 
 build-%:
-	docker buildx bake --no-cache --pull --set '*.output=type=cacheonly' $*
+	docker buildx bake --no-cache --pull --set '*.output=type=cacheonly' $(BAKE_FLAGS) $*
+
+########################################
+# CI: one job per platform, then merge #
+########################################
+# Push the images of GROUP (prod or dev) for one PLATFORM without tags, and
+# write their digests to METADATA_FILE.
+PHONY += push-by-digest
+push-by-digest:
+	$(if $(PLATFORM),,$(error PLATFORM is required))
+	$(if $(GROUP),,$(error GROUP is required))
+	$(if $(METADATA_FILE),,$(error METADATA_FILE is required))
+	./scripts/push-by-digest.sh $(PLATFORM) $(METADATA_FILE) $(GROUP)
+
+# Tag the multi-platform images of GROUP from the digests in METADATA_DIR.
+PHONY += merge-manifests
+merge-manifests:
+	$(if $(GROUP),,$(error GROUP is required))
+	$(if $(METADATA_DIR),,$(error METADATA_DIR is required))
+	./scripts/merge-manifests.sh $(METADATA_DIR) $(GROUP)
 
 define run_tests
-	docker buildx bake $(1)
+	docker buildx bake $(BAKE_FLAGS) $(1)
 endef
 
 define build_image

@@ -6,6 +6,19 @@ variable "REPO_WEB" {
   default = "ghcr.io/city-of-helsinki/drupal-web"
 }
 
+# All images of an environment, built by .github/workflows/drupal-build.yml.
+group "prod" {
+  targets = ["php85", "php84", "web-php85", "web-php84"]
+}
+
+group "dev" {
+  targets = ["php85-dev", "php84-dev", "web-php85-dev", "web-php84-dev"]
+}
+
+group "tests" {
+  targets = ["test-php85", "test-php84", "drupal-web-test-php85", "drupal-web-test-php84"]
+}
+
 group "php-dev" {
   targets = ["php85-dev", "php84-dev"]
 }
