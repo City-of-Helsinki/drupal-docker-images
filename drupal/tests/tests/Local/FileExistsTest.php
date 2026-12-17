@@ -15,9 +15,11 @@ class FileExistsTest extends \Tests\Shared\FileExistsTest {
       ['/usr/local/bin/drush', TRUE],
       ['/entrypoints/00-umask.sh', TRUE],
       ['/entrypoints/15-xdebug.sh', TRUE],
-      ['/etc/php' . static::getPhpShortVersion() . '/conf.d/xdebug.ini.disabled', TRUE],
+      ['/usr/local/etc/php/conf.d/xdebug.ini.disabled', TRUE],
+      // Xdebug is enabled by 15-xdebug.sh, not by default.
+      ['/usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini', FALSE],
       // Opcache optimizations should not exist.
-      ['/etc/php' . static::getPhpShortVersion() . '/conf.d/opcache-recommended.ini', FALSE],
+      ['/usr/local/etc/php/conf.d/opcache-recommended.ini', FALSE],
     ];
   }
 

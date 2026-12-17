@@ -6,6 +6,12 @@ namespace Tests\OpenShift;
 
 class PhpTest extends \Tests\Shared\PhpTestBase {
 
+  public function testXdebugDisabled() : void {
+    // Xdebug slows down every request. It's only installed in the
+    // drupal-web image.
+    $this->assertFalse(extension_loaded('xdebug'));
+  }
+
   public static function phpFpmPoolSettings() : array {
     return [
       ['pm', 'dynamic'],
