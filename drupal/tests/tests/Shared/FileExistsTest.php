@@ -19,7 +19,11 @@ class FileExistsTest extends TestBase {
       ['/usr/local/bin/cron-entrypoint', TRUE],
       ['/usr/local/bin/entrypoint', TRUE],
       ['/usr/local/bin/post-db-replace', TRUE],
-      ['/etc/php' . static::getPhpShortVersion() . '/php-fpm.d/www.conf', TRUE],
+      ['/usr/local/etc/php-fpm.d/www.conf', TRUE],
+      // The official image's pool overrides must be removed.
+      ['/usr/local/etc/php-fpm.d/zz-docker.conf', FALSE],
+      ['/usr/local/etc/php-fpm.d/docker.conf', FALSE],
+      ['/usr/local/etc/php/php.ini', TRUE],
     ];
   }
 

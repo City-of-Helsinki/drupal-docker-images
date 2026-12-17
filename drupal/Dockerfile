@@ -1,8 +1,10 @@
-ARG PHP_SHORT_VERSION=84
+ARG PHP_VERSION=8.4
 ARG TEST_TARGET=php
 ARG ALPINE_VERSION=3.24
 
-FROM alpine:${ALPINE_VERSION} AS base
+FROM php:${PHP_VERSION}-fpm-alpine${ALPINE_VERSION} AS base
+ARG PHP_VERSION
+ARG PHP_SHORT_VERSION
 
 RUN set -eux; \
     apk update && apk upgrade && \
@@ -27,6 +29,48 @@ RUN set -eux; \
 
 COPY --from=composer:latest /usr/bin/composer /usr/local/bin/
 COPY --from=amazeeio/envplate:26.11.0 /usr/local/bin/ep /usr/local/bin/ep
+
+# Install the PHP extensions that are not part of the official image.
+# The official image already has curl, ctype, dom, fileinfo, iconv, mbstring,
+# openssl, pdo, pdo_sqlite, phar, session, simplexml, sodium, tokenizer,
+# xmlreader and xmlwriter compiled in.
+# @see https://github.com/mlocati/docker-php-extension-installer
+COPY --from=mlocati/php-extension-installer:2.13.4 /usr/bin/install-php-extensions /usr/local/bin/
+RUN set -eux; \
+    cp /etc/apk/world /tmp/world; \
+    install-php-extensions \
+    apcu \
+    bcmath \
+    gd \
+    igbinary \
+    imagick \
+    opcache \
+    pdo_mysql \
+    redis \
+    sockets \
+    zip; \
+    # install-php-extensions keeps a long list of runtime packages, such as
+    # every ImageMagick format module and their libraries (Ghostscript,
+    # librsvg, x265...). Keep only the libraries the extensions link against,
+    # like the official image does, so we have the same ImageMagick formats as
+    # the Alpine packages had.
+    mv /tmp/world /etc/apk/world; \
+    # Imagick finds no formats without the imagemagick package. It brings in
+    # the JPEG and WebP modules, imagemagick-heic is installed above.
+    apk add --no-cache imagemagick $( \
+      scanelf --needed --nobanner --format '%n#p' --recursive /usr/local/lib/php/extensions \
+      | tr ',' '\n' | sort -u | awk '{ print "so:" $1 }' \
+    ); \
+    # Use the production php.ini, like the Alpine packages did.
+    cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
+    # The official image's pool overrides would replace ours: zz-docker.conf
+    # turns off daemonize and docker.conf enables the access log.
+    rm /usr/local/etc/php-fpm.d/docker.conf /usr/local/etc/php-fpm.d/zz-docker.conf
+
+# The official image sets PHP_VERSION to the full version (8.5.1). Keep the
+# short version and PHP_INSTALL_VERSION that the Alpine based image had, since
+# downstream scripts may use them.
+ENV PHP_VERSION=${PHP_VERSION} PHP_INSTALL_VERSION=${PHP_SHORT_VERSION}
 
 ENV AZURE_SQL_SSL_CA_PATH=/etc/ssl/certs/ca-certificates.crt
 
@@ -71,78 +115,11 @@ ENTRYPOINT ["/sbin/tini", "--"]
 # Default command: Start up multiple services via entrypoint
 CMD ["entrypoint"]
 
-FROM base AS php85
+FROM base AS final-php
 
-ENV PHP_VERSION=8.5 PHP_INSTALL_VERSION=85
-RUN set -eux; \
-    apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community add \
-    php85-pear \
-    php85-fpm \
-    php85-curl \
-    php85-fileinfo \
-    php85-iconv \
-    php85-mbstring \
-    php85-openssl \
-    php85-phar \
-    php85-session \
-    php85-pecl-igbinary \
-    php85-zip \
-    php85-dom \
-    php85-pdo \
-    php85-pdo_mysql \
-    php85-tokenizer \
-    php85-xmlreader \
-    php85-xmlwriter \
-    php85-simplexml \
-    php85-sockets \
-    php85-ctype \
-    php85-gd \
-    php85-sodium \
-    php85-bcmath \
-    php85-pecl-apcu \
-    php85-pecl-redis; \
-    apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main add \
-    php85-pecl-imagick; \
-    ln -sfn /usr/bin/php85 /usr/bin/php && \
-    ln -sfn /usr/sbin/php-fpm85 /usr/bin/php-fpm;
-
-FROM base AS php84
-
-ENV PHP_VERSION=8.4 PHP_INSTALL_VERSION=84
-RUN set -eux; \
-    apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main add \
-    php84-pear \
-    php84-fpm \
-    php84-curl \
-    php84-fileinfo \
-    php84-iconv \
-    php84-mbstring \
-    php84-opcache \
-    php84-openssl \
-    php84-phar \
-    php84-session \
-    php84-pecl-igbinary \
-    php84-sockets \
-    php84-zip \
-    php84-dom \
-    php84-pdo \
-    php84-pdo_mysql \
-    php84-tokenizer \
-    php84-xmlreader \
-    php84-xmlwriter \
-    php84-simplexml \
-    php84-ctype \
-    php84-gd \
-    php84-sodium \
-    php84-bcmath \
-    php84-pecl-apcu \
-    php84-pecl-redis \
-    php84-pecl-imagick; \
-    ln -sfn /usr/bin/php84 /usr/bin/php && \
-    ln -sfn /usr/sbin/php-fpm84 /usr/bin/php-fpm;
-
-FROM php${PHP_SHORT_VERSION} AS final-php
-ARG PHP_SHORT_VERSION
+# The official image uses SIGQUIT (graceful php-fpm shutdown). We run nginx
+# as the main process, so keep the default SIGTERM like before.
+STOPSIGNAL SIGTERM
 
 ENV TESTSUITE=openshift
 # Set recommended PHP.ini settings
@@ -154,7 +131,7 @@ RUN { \
   echo 'opcache.max_accelerated_files=30000'; \
   echo 'opcache.enable_file_override=1'; \
   echo 'opcache.validate_timestamps=0'; \
-} > /etc/php${PHP_SHORT_VERSION}/conf.d/opcache-recommended.ini
+} > $PHP_INI_DIR/conf.d/opcache-recommended.ini
 
 RUN { \
   echo 'memory_limit=512M'; \
@@ -165,42 +142,24 @@ RUN { \
   echo 'apc.shm_size=64M'; \
   echo 'session.upload_progress.enabled=Off'; \
   echo 'expose_php=Off'; \
-} > /etc/php${PHP_SHORT_VERSION}/conf.d/php-overrides.ini
+} > $PHP_INI_DIR/conf.d/php-overrides.ini
 
-# Enable and set igbinary as default apc serializer.
+# Set igbinary as default apc serializer.
+# install-php-extensions loads the extension itself.
 RUN { \
-  echo 'extension=igbinary'; \
   echo 'apc.serializer=igbinary'; \
-} > /etc/php${PHP_SHORT_VERSION}/conf.d/10_igbinary.ini
+} > $PHP_INI_DIR/conf.d/10_igbinary.ini
 
 # Override default fpm pool conf to run nginx and php-fpm as same user.
-COPY openshift/php-fpm-pool.conf /etc/php${PHP_SHORT_VERSION}/php-fpm.d/www.conf
+COPY openshift/php-fpm-pool.conf /usr/local/etc/php-fpm.d/www.conf
 
-FROM final-php AS drupal-web-php85
-RUN apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main  \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/releases add \
-    php85-pecl-xdebug \
-    php85-pecl-pcov \
-    # Allows running Drupal tests against SQLite
-    php85-pdo_sqlite
+FROM final-php AS drupal-web
+RUN set -eux; \
+    install-php-extensions pcov xdebug; \
+    # Xdebug is toggled by /entrypoints/15-xdebug.sh, using our own ini file.
+    rm "$PHP_INI_DIR/conf.d/docker-php-ext-xdebug.ini"
 
-COPY local/files/etc/php /etc/php85
-
-FROM final-php AS drupal-web-php84
-RUN apk --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main  \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/releases add \
-    php84-pecl-xdebug \
-    php84-pecl-pcov \
-    # Allows running Drupal tests against SQLite
-    php84-pdo_sqlite
-
-COPY local/files/etc/php /etc/php84
-
-FROM drupal-web-php${PHP_SHORT_VERSION} AS final-drupal-web
+FROM drupal-web AS final-drupal-web
 ENV DRUPAL_DB_NAME=drupal \
     DRUPAL_DB_USER=drupal \
     DRUPAL_DB_PASS=drupal \
@@ -233,7 +192,7 @@ RUN chmod +x /entrypoints/* \
     /usr/local/bin/drush
 
 # Remove OPCache optimizations since they hinder development.
-RUN rm /etc/php*/conf.d/opcache-recommended.ini
+RUN rm "$PHP_INI_DIR/conf.d/opcache-recommended.ini"
 
 # Generate a self-signed cert for nginx. We use selenium+chromium to run
 # Functional javascript tests and it forces all requests to use https now.
@@ -257,7 +216,7 @@ RUN \
 
 RUN \
    # Make sure the default user has permission to rename xdebug.ini file.
-   chown ${DEFAULT_USER}:${DEFAULT_USER} /etc/php*/conf.d -R
+   chown ${DEFAULT_USER}:${DEFAULT_USER} "$PHP_INI_DIR/conf.d" -R
 
 WORKDIR /app
 USER ${DEFAULT_USER}

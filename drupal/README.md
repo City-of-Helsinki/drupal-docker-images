@@ -63,8 +63,11 @@ We use `phpunit` to verify images are built correctly. See [tests/](tests/) for 
 #### Run tests
 
 ```bash
-# Test all images
+# Test all images on all platforms. Other platforms than your own run under
+# QEMU emulation, which takes a long time.
 make test
+# Test all images on one platform
+make test PLATFORM=linux/amd64
 # Test drupal-docker-base images
 make test-php
 # Test drupal-web images
@@ -76,3 +79,7 @@ make test-php-web
 You can either build and push images manually, or build images using GitHub Actions.
 
 Go to `Actions` -> `drupal-build.yml` -> Click "Run workflow" -> Select an environment -> Run workflow.
+
+The workflow builds and tests each platform on a native runner (`linux/amd64` and `linux/arm64`), and pushes the images without tags (`make push-by-digest`). A final job tags them as multi-platform images (`make merge-manifests`).
+
+The images are based on the official [`php` Docker images](https://hub.docker.com/_/php) (`php:<version>-fpm-alpine`). The PHP extensions are compiled with [install-php-extensions](https://github.com/mlocati/docker-php-extension-installer). Rebuild the images to get a new PHP release.

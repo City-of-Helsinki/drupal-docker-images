@@ -14,13 +14,26 @@ abstract class PhpTestBase extends TestBase {
   }
 
   public function testIgBinary() : void {
-    $file = sprintf('/etc/php%s%s/conf.d/10_igbinary.ini', PHP_MAJOR_VERSION, PHP_MINOR_VERSION);
+    $file = '/usr/local/etc/php/conf.d/10_igbinary.ini';
 
     $this->assertTrue(file_exists($file));
     $contents = file_get_contents($file);
 
     // Make sure igbinary is the default apc serializer.
     $this->assertStringContainsString('apc.serializer=igbinary', $contents);
+    $this->assertEquals('igbinary', ini_get('apc.serializer'));
+  }
+
+  public function testExtensionsLoadWithoutWarnings() : void {
+    // Loading an extension twice, or one that is missing, prints a warning.
+    exec('php -v 2>&1', $output, $returnCode);
+    $this->assertEquals(0, $returnCode);
+    $this->assertStringNotContainsString('Warning', implode("\n", $output));
+  }
+
+  public function testPhpFpmDaemonizes() : void {
+    // /entrypoints/20-php.sh starts php-fpm in the background.
+    $this->assertMatchesRegularExpression('/NOTICE: \tdaemonize = yes$/m', implode("\n", $this->getPhpFpmConfigDump()));
   }
 
   public static function extensionNames() : array {
@@ -40,6 +53,16 @@ abstract class PhpTestBase extends TestBase {
       ['xml'],
       ['simplexml'],
       ['imagick'],
+      ['gd'],
+      ['zip'],
+      ['bcmath'],
+      ['sockets'],
+      ['pdo_mysql'],
+      ['dom'],
+      ['fileinfo'],
+      ['iconv'],
+      ['xmlreader'],
+      ['xmlwriter'],
     ];
   }
 
@@ -86,19 +109,9 @@ abstract class PhpTestBase extends TestBase {
    *   The pool settings, keyed by setting name.
    */
   private function getPhpFpmPoolSettings() : array {
-    // Add notice log level to get the config.
-    $conf = sys_get_temp_dir() . '/php-fpm-dump.conf';
-    file_put_contents($conf, sprintf(
-      "include=/etc/php%s/php-fpm.conf\n[global]\nlog_level = notice\n",
-      static::getPhpShortVersion(),
-    ));
-
-    exec(sprintf('php-fpm -tt -y %s 2>&1', escapeshellarg($conf)), $output, $returnCode);
-    $this->assertEquals(0, $returnCode, implode("\n", $output));
-
     $settings = [];
     $section = NULL;
-    foreach ($output as $line) {
+    foreach ($this->getPhpFpmConfigDump() as $line) {
       if (preg_match('/NOTICE: \[(\w+)\]$/', $line, $matches)) {
         $section = $matches[1];
       }
@@ -108,6 +121,22 @@ abstract class PhpTestBase extends TestBase {
     }
     $this->assertNotEmpty($settings, 'Could not parse php-fpm config dump.');
     return $settings;
+  }
+
+  /**
+   * Dumps the effective php-fpm config.
+   *
+   * @return string[]
+   *   The output lines of php-fpm -tt.
+   */
+  private function getPhpFpmConfigDump() : array {
+    // Add notice log level to get the config.
+    $conf = sys_get_temp_dir() . '/php-fpm-dump.conf';
+    file_put_contents($conf, "include=/usr/local/etc/php-fpm.conf\n[global]\nlog_level = notice\n");
+
+    exec(sprintf('php-fpm -tt -y %s 2>&1', escapeshellarg($conf)), $output, $returnCode);
+    $this->assertEquals(0, $returnCode, implode("\n", $output));
+    return $output;
   }
 
   #[DataProvider(methodName: 'phpFpmPoolSettings')]
